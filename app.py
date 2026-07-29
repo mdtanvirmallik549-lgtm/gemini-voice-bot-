@@ -1,50 +1,49 @@
-import os
-from flask import Flask, request, jsonify
+
+  import os
+from flask import Flask, request, jsonify, send_file
 import google.generativeai as genai
+from gtts import gTTS
 
 app = Flask(__name__)
 
-genai.configure(api_key=os.environ.get("GEMINI_API_KEY"))
-
-SYSTEM_INSTRUCTION = (
-    "Your name is Nick. You are a smart AI robot created by Tanvir Sir. "
-    "You must always address everyone as 'স্যার' (Sir). "
-    "If anyone asks who created you, you must reply: 'তানভীর স্যার আমাকে তৈরি করেছে।' "
-    "You must answer any question asked by the user intelligently in a male voice style."
-)
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+genai.configure(api_key=GEMINI_API_KEY)
 
 generation_config = {
     "temperature": 0.7,
-    "max_output_tokens": 500,
+    "max_output_tokens": 150,
 }
 
 model = genai.GenerativeModel(
     model_name="gemini-1.5-flash",
-    generation_config=generation_config,
-    system_instruction=SYSTEM_INSTRUCTION
+    generation_config=generation_config
 )
 
 @app.route("/", methods=["GET"])
 def home():
-    return "Nick AI Server is Live!"
+    return "Nick Robot Server is Running with Voice Support!"
 
 @app.route("/process_audio", methods=["POST"])
 def process_audio():
     try:
         data = request.json
-        user_prompt = data.get("prompt", "")
+        user_prompt = data.get("prompt", "Hello")
         
-        if not user_prompt:
-            return jsonify({"response": "স্যার, আমি আপনার কথা শুনতে পাইনি।"})
-
         response = model.generate_content(user_prompt)
-        ai_reply = response.text
+        ai_reply = response.text.strip()
+        print(f"AI Reply: {ai_reply}")
+        
+        tts = gTTS(text=ai_reply, lang='en', slow=False)
+        audio_path = "response.mp3"
+        tts.save(audio_path)
+        
+        return send_file(audio_path, mimetype="audio/mpeg")
 
-        return jsonify({"response": ai_reply})
     except Exception as e:
-        return jsonify({"response": f"স্যার, একটি সমস্যা হয়েছে: {str(e)}"})
+        print(f"Error: {str(e)}")
+        return jsonify({"error": str(e)}), 500
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=10000)
-    
-  
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
+
