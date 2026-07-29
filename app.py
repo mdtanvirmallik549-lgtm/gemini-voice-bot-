@@ -1,45 +1,50 @@
 import os
-from flask import Flask, request, send_file
+from flask import Flask, request, jsonify
 import google.generativeai as genai
-from gtts import gTTS
 
 app = Flask(__name__)
 
-GEMINI_API_KEY = "AQ.Ab8RN6I8iIDpwggcMHoOZXjtQh_TvNV8tbZvZr0BXS8sk74Vbg"
-genai.configure(api_key=GEMINI_API_KEY)
+genai.configure(api_key=os.environ.get("GEMINI_API_KEY"))
+
+SYSTEM_INSTRUCTION = (
+    "Your name is Nick. You are a smart AI robot created by Tanvir Sir. "
+    "You must always address everyone as 'স্যার' (Sir). "
+    "If anyone asks who created you, you must reply: 'তানভীর স্যার আমাকে তৈরি করেছে।' "
+    "You must answer any question asked by the user intelligently in a male voice style."
+)
+
+generation_config = {
+    "temperature": 0.7,
+    "max_output_tokens": 500,
+}
+
+model = genai.GenerativeModel(
+    model_name="gemini-1.5-flash",
+    generation_config=generation_config,
+    system_instruction=SYSTEM_INSTRUCTION
+)
 
 @app.route("/", methods=["GET"])
 def home():
-    return "Gemini Voice Bot Server is Running!"
+    return "Nick AI Server is Live!"
 
 @app.route("/process_audio", methods=["POST"])
 def process_audio():
     try:
-        audio_file = request.files['audio']
-        audio_path = "temp_input.wav"
-        audio_file.save(audio_path)
-
-        model = genai.GenerativeModel('gemini-1.5-flash')
-        gemini_file = genai.upload_file(audio_path)
+        data = request.json
+        user_prompt = data.get("prompt", "")
         
-        response = model.generate_content([
-            gemini_file, 
-            "Listen to this audio carefully and give a short, direct, and conversational answer in Bengali."
-        ])
-        
-        ai_response_text = response.text
-        print("AI Response:", ai_response_text)
+        if not user_prompt:
+            return jsonify({"response": "স্যার, আমি আপনার কথা শুনতে পাইনি।"})
 
-        tts = gTTS(text=ai_response_text, lang='bn')
-        output_audio_path = "output.mp3"
-        tts.save(output_audio_path)
+        response = model.generate_content(user_prompt)
+        ai_reply = response.text
 
-        return send_file(output_audio_path, mimetype="audio/mp3")
-
+        return jsonify({"response": ai_reply})
     except Exception as e:
-        print("Error:", str(e))
-        return str(e), 500
+        return jsonify({"response": f"স্যার, একটি সমস্যা হয়েছে: {str(e)}"})
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=10000)
+    
   
